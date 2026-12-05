@@ -51,7 +51,7 @@ class SaleCampaign {
   static const String durationNote = '加入から12か月間限定価格(以降は通常料金に戻ります)';
 
   /// セール開始前の事前告知キャッチコピー。
-  static const String campaignName = '年末年始応援企画';
+  static const String campaignName = '年末応援企画';
 
   /// 対象プランごとの割引率。
   static const Map<PlanTier, int> discountPercent = {
