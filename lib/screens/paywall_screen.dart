@@ -11,6 +11,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../theme/tokens.dart';
 import '../state/app_state.dart';
 import '../models/plan.dart';
+import '../models/sale_campaign.dart';
 import '../models/user_profile.dart';
 import '../widgets/coach_bubble.dart';
 
@@ -56,6 +57,17 @@ class PaywallScreen extends StatefulWidget {
 
 class _PaywallScreenState extends State<PaywallScreen> {
   PlanTier _selected = PlanTier.intensivePack;
+
+  /// 2026年末年始 iOS限定セール期間中かどうか。
+  bool get _saleActive => SaleCampaign.isActive;
+
+  /// 指定プランの「表示用の価格」。セール対象かつ期間中なら割引価格を返す。
+  String _displayPriceLabel(PlanTier tier) {
+    if (_saleActive && SaleCampaign.hasDiscount(tier)) {
+      return SaleCampaign.salePriceLabel[tier]!;
+    }
+    return kPlanCatalog[tier]!.priceLabel;
+  }
 
   @override
   void initState() {
@@ -128,8 +140,12 @@ class _PaywallScreenState extends State<PaywallScreen> {
               _currentPlanBanner(profile),
               const SizedBox(height: 16),
 
-              // 無料トライアルの入口(未利用・フリープランのユーザーのみ表示)
-              _freeTrialSection(context, appState, profile),
+              // 無料トライアル or 期間限定セールの入口(未利用・フリープランのユーザーのみ表示)。
+              // iOSの年末年始セール期間中は、Appleの仕様上「無料トライアル」と
+              // 「期間限定割引」を同時に提供できないため、セール訴求を優先表示する。
+              _saleActive
+                  ? _saleSection(context, appState, profile)
+                  : _freeTrialSection(context, appState, profile),
 
               // あらいコーチのメッセージ
               Container(
@@ -247,11 +263,13 @@ class _PaywallScreenState extends State<PaywallScreen> {
           ),
           const SizedBox(height: 6),
           Text(
-            'プレミアム(¥1,200/月)・集中パック(¥2,600/3か月)は自動更新の'
-            '定期購読です。期間終了の24時間前までに解約しない場合、'
+            'プレミアム(${_displayPriceLabel(PlanTier.premium)}/月)・'
+            '集中パック(${_displayPriceLabel(PlanTier.intensivePack)}/3か月)は'
+            '自動更新の定期購読です。期間終了の24時間前までに解約しない場合、'
             '同一期間で自動的に更新され、購読している$_storeNameアカウントに'
             '課金されます。解約はご利用の端末の$_subscriptionManagementLabel'
-            'からいつでも行えます。',
+            'からいつでも行えます。'
+            '${_saleActive ? '\n\n※期間限定価格は${SaleCampaign.startLabel}〜${SaleCampaign.endLabel}に加入した方が対象です。${SaleCampaign.durationNote}。' : ''}',
             style: TextStyle(
               fontSize: 11,
               color: AppColors.textMute,
@@ -404,8 +422,8 @@ class _PaywallScreenState extends State<PaywallScreen> {
                         t == PlanTier.free
                             ? '¥0'
                             : t == PlanTier.premium
-                            ? '¥1,200/月'
-                            : '¥2,600/3M',
+                            ? '${_displayPriceLabel(PlanTier.premium)}/月'
+                            : '${_displayPriceLabel(PlanTier.intensivePack)}/3M',
                         style: TextStyle(
                           fontSize: 9.5,
                           color: AppColors.textMute,
@@ -505,6 +523,7 @@ class _PaywallScreenState extends State<PaywallScreen> {
     final isCurrent =
         appState.profile.planTier == tier && appState.profile.isPremium ||
         (tier == PlanTier.free && !appState.profile.isPremium);
+    final onSale = _saleActive && SaleCampaign.hasDiscount(tier);
 
     return GestureDetector(
       onTap: () => setState(() => _selected = tier),
@@ -555,6 +574,27 @@ class _PaywallScreenState extends State<PaywallScreen> {
                           ),
                         ),
                       ],
+                      if (onSale) ...[
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.ng,
+                            borderRadius: BorderRadius.circular(AppRadius.pill),
+                          ),
+                          child: Text(
+                            '${SaleCampaign.discountPercent[tier]}%OFF',
+                            style: const TextStyle(
+                              fontSize: 10,
+                              color: Colors.white,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -587,13 +627,24 @@ class _PaywallScreenState extends State<PaywallScreen> {
               ],
             ),
             const SizedBox(height: 6),
+            if (onSale) ...[
+              Text(
+                info.priceLabel,
+                style: TextStyle(
+                  color: AppColors.textMute,
+                  fontSize: AppFontSize.base,
+                  decoration: TextDecoration.lineThrough,
+                ),
+              ),
+              const SizedBox(height: 2),
+            ],
             RichText(
               text: TextSpan(
                 children: [
                   TextSpan(
-                    text: info.priceLabel,
-                    style: const TextStyle(
-                      color: AppColors.primary,
+                    text: _displayPriceLabel(tier),
+                    style: TextStyle(
+                      color: onSale ? AppColors.ng : AppColors.primary,
                       fontSize: 22,
                       fontWeight: FontWeight.w800,
                     ),
@@ -616,7 +667,29 @@ class _PaywallScreenState extends State<PaywallScreen> {
                 color: AppColors.textDim,
               ),
             ),
-            if (info.hasFreeTrial) ...[
+            if (onSale) ...[
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  const Icon(
+                    Icons.local_fire_department,
+                    size: 14,
+                    color: AppColors.ng,
+                  ),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: Text(
+                      '年末年始限定 ${SaleCampaign.durationNote}',
+                      style: const TextStyle(
+                        fontSize: AppFontSize.sm,
+                        color: AppColors.ng,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ] else if (info.hasFreeTrial) ...[
               const SizedBox(height: 6),
               Row(
                 children: [
@@ -750,6 +823,255 @@ class _PaywallScreenState extends State<PaywallScreen> {
           ),
         ],
       ),
+    );
+  }
+
+  /// 一番上のバナー: 年末年始 iOS限定セール期間中、未利用・フリープランの
+  /// ユーザーに向けて期間限定割引を訴求する。
+  /// Appleの仕様上、既存の「7日間無料トライアル」とは同時に提供できないため、
+  /// セール期間中はこちらを代わりに表示する([_freeTrialSection]の代替)。
+  Widget _saleSection(
+    BuildContext context,
+    AppState appState,
+    UserProfile profile,
+  ) {
+    if (profile.isPremium) return const SizedBox.shrink();
+
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [AppColors.ng, AppColors.accent],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        boxShadow: AppShadow.cardHover,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: const [
+              Icon(Icons.local_fire_department, color: Colors.white),
+              SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  '年末年始 期間限定セール開催中',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: AppFontSize.lg,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            '${SaleCampaign.startLabel}〜${SaleCampaign.endLabel}の期間中に申し込むと、'
+            '${SaleCampaign.durationNote}。',
+            style: const TextStyle(
+              color: Colors.white,
+              height: 1.5,
+              fontSize: AppFontSize.sm,
+            ),
+          ),
+          const SizedBox(height: 14),
+          SizedBox(
+            width: double.infinity,
+            height: 50,
+            child: ElevatedButton(
+              onPressed: () => _showSalePlanPicker(context, appState),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.white,
+                foregroundColor: AppColors.ng,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(AppRadius.pill),
+                ),
+              ),
+              child: const Text(
+                '期間限定価格で申し込む',
+                style: TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: AppFontSize.base,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// セール対象プラン(月額 or 3か月)を選ばせるボトムシート。
+  void _showSalePlanPicker(BuildContext context, AppState appState) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetCtx) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 22, 20, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  '申し込むプランを選んでね',
+                  style: TextStyle(
+                    fontSize: AppFontSize.lg,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  SaleCampaign.durationNote,
+                  style: TextStyle(
+                    fontSize: AppFontSize.sm,
+                    color: AppColors.textDim,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                _saleOptionTile(sheetCtx, appState, PlanTier.premium),
+                const SizedBox(height: 10),
+                _saleOptionTile(sheetCtx, appState, PlanTier.intensivePack),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _saleOptionTile(
+    BuildContext sheetContext,
+    AppState appState,
+    PlanTier tier,
+  ) {
+    final info = kPlanCatalog[tier]!;
+    return InkWell(
+      borderRadius: BorderRadius.circular(AppRadius.lg),
+      onTap: () {
+        Navigator.of(sheetContext).pop();
+        _confirmSalePurchase(context, appState, tier);
+      },
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          border: Border.all(color: AppColors.border),
+          borderRadius: BorderRadius.circular(AppRadius.lg),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Text(
+                        info.label,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: AppFontSize.base,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.ng,
+                          borderRadius: BorderRadius.circular(AppRadius.pill),
+                        ),
+                        child: Text(
+                          '${SaleCampaign.discountPercent[tier]}%OFF',
+                          style: const TextStyle(
+                            fontSize: 10,
+                            color: Colors.white,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '${info.priceLabel} → ${_displayPriceLabel(tier)}${info.periodLabel}',
+                    style: TextStyle(
+                      fontSize: AppFontSize.sm,
+                      color: AppColors.textDim,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Icon(Icons.chevron_right, color: AppColors.textMute),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _confirmSalePurchase(
+    BuildContext context,
+    AppState appState,
+    PlanTier tier,
+  ) {
+    final info = kPlanCatalog[tier]!;
+    showDialog(
+      context: context,
+      builder: (ctx) {
+        return AlertDialog(
+          title: const Text('期間限定価格で申し込むよ'),
+          content: Text(
+            '${info.label}が${_displayPriceLabel(tier)}${info.periodLabel}で始まるよ。\n'
+            '${SaleCampaign.durationNote}。\n'
+            '不要な場合は$_subscriptionManagementLabelからいつでも解約してね。',
+            style: TextStyle(color: AppColors.textDim, height: 1.6),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: Text('キャンセル', style: TextStyle(color: AppColors.textDim)),
+            ),
+            TextButton(
+              onPressed: () async {
+                Navigator.of(ctx).pop();
+                final started = await appState.startStorePurchase(
+                  tier,
+                  withTrial: false,
+                );
+                if (!started) {
+                  appState.selectPlan(tier, startTrial: false);
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('期間限定価格で申し込んだよ!(プレビュー環境のため決済はモックだよ)'),
+                      ),
+                    );
+                  }
+                }
+              },
+              child: const Text(
+                '申し込む',
+                style: TextStyle(
+                  color: AppColors.primary,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 
@@ -940,7 +1262,8 @@ class _PaywallScreenState extends State<PaywallScreen> {
     } else if (_selected == PlanTier.free) {
       label = 'フリープランに切り替える';
     } else {
-      label = '${info.label}(${info.priceLabel}${info.periodLabel})に申し込む';
+      label =
+          '${info.label}(${_displayPriceLabel(_selected)}${info.periodLabel})に申し込む';
     }
 
     return SizedBox(
@@ -1035,10 +1358,10 @@ class _PaywallScreenState extends State<PaywallScreen> {
 
     final dialogMessage = isDowngradeFromIntensive
         ? '現在お申し込み中の3か月パックの期間が残っているよ。\n'
-              'その期間が終わったあとに月額プレミアム(${info.priceLabel}${info.periodLabel})'
+              'その期間が終わったあとに月額プレミアム(${_displayPriceLabel(tier)}${info.periodLabel})'
               'へ自動的に切り替わるから、今すぐ変わるわけではない点だけ注意してね。'
-        : '${info.priceLabel}${info.periodLabel}で今すぐ申し込むよ。\n'
-              'トライアルを試したい場合は、キャンセルして上の「7日間無料トライアルを始める」から進めてね。';
+        : '${_displayPriceLabel(tier)}${info.periodLabel}で今すぐ申し込むよ。\n'
+              '${_saleActive ? SaleCampaign.durationNote : 'トライアルを試したい場合は、キャンセルして上の「7日間無料トライアルを始める」から進めてね。'}';
 
     showDialog(
       context: context,

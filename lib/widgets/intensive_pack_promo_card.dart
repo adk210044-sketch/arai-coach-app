@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../theme/tokens.dart';
 import '../state/app_state.dart';
 import '../models/plan.dart';
+import '../models/sale_campaign.dart';
 import '../screens/paywall_screen.dart';
 
 class IntensivePackPromoCard extends StatelessWidget {
@@ -18,6 +19,9 @@ class IntensivePackPromoCard extends StatelessWidget {
     if (appState.isPremium) return const SizedBox.shrink();
 
     final packInfo = kPlanCatalog[PlanTier.intensivePack]!;
+    final onSale =
+        SaleCampaign.isActive &&
+        SaleCampaign.hasDiscount(PlanTier.intensivePack);
 
     return GestureDetector(
       onTap: () => Navigator.of(context).push(
@@ -74,7 +78,9 @@ class IntensivePackPromoCard extends StatelessWidget {
                           borderRadius: BorderRadius.circular(AppRadius.chip),
                         ),
                         child: Text(
-                          '7日間無料トライアル',
+                          onSale
+                              ? '${SaleCampaign.discountPercent[PlanTier.intensivePack]}%OFF 期間限定'
+                              : '7日間無料トライアル',
                           style: TextStyle(
                             fontSize: 10.5,
                             fontWeight: FontWeight.w800,
@@ -109,12 +115,26 @@ class IntensivePackPromoCard extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 8),
+                  if (onSale) ...[
+                    Text(
+                      packInfo.priceLabel,
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.75),
+                        fontSize: AppFontSize.sm,
+                        decoration: TextDecoration.lineThrough,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                  ],
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.baseline,
                     textBaseline: TextBaseline.alphabetic,
                     children: [
                       Text(
-                        packInfo.priceLabel,
+                        onSale
+                            ? SaleCampaign.salePriceLabel[PlanTier
+                                  .intensivePack]!
+                            : packInfo.priceLabel,
                         style: const TextStyle(
                           color: Colors.white,
                           fontSize: AppFontSize.xxl,
@@ -128,14 +148,16 @@ class IntensivePackPromoCard extends StatelessWidget {
                           fontSize: AppFontSize.sm,
                         ),
                       ),
-                      const SizedBox(width: 8),
-                      Text(
-                        '買い切り・自動更新なし',
-                        style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.75),
-                          fontSize: 10.5,
+                      if (!onSale) ...[
+                        const SizedBox(width: 8),
+                        Text(
+                          '買い切り・自動更新なし',
+                          style: TextStyle(
+                            color: Colors.white.withValues(alpha: 0.75),
+                            fontSize: 10.5,
+                          ),
                         ),
-                      ),
+                      ],
                     ],
                   ),
                 ],
