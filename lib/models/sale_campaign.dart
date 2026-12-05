@@ -77,6 +77,16 @@ class SaleCampaign {
     return isWithinPeriod();
   }
 
+  /// セール開始前の事前告知を表示すべきかどうか(iOS限定)。
+  /// [isActive]とは排他(セール開始後は告知ではなく実際の割引表示に切り替わる)。
+  /// [now] を渡すとその時刻で判定する(テスト用)。
+  static bool isUpcoming([DateTime? now]) {
+    if (kIsWeb) return false;
+    if (!Platform.isIOS) return false;
+    final n = (now ?? DateTime.now()).toUtc();
+    return n.isBefore(startAtUtc);
+  }
+
   /// 指定プランがセール対象かどうか。
   static bool hasDiscount(PlanTier tier) => discountPercent.containsKey(tier);
 }

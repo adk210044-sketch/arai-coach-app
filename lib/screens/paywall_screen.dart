@@ -61,6 +61,9 @@ class _PaywallScreenState extends State<PaywallScreen> {
   /// 2026年末年始 iOS限定セール期間中かどうか。
   bool get _saleActive => SaleCampaign.isActive;
 
+  /// セール開始前の事前告知を表示すべきかどうか。
+  bool get _saleUpcoming => SaleCampaign.isUpcoming();
+
   /// 指定プランの「表示用の価格」。セール対象かつ期間中なら割引価格を返す。
   String _displayPriceLabel(PlanTier tier) {
     if (_saleActive && SaleCampaign.hasDiscount(tier)) {
@@ -524,6 +527,7 @@ class _PaywallScreenState extends State<PaywallScreen> {
         appState.profile.planTier == tier && appState.profile.isPremium ||
         (tier == PlanTier.free && !appState.profile.isPremium);
     final onSale = _saleActive && SaleCampaign.hasDiscount(tier);
+    final saleUpcoming = _saleUpcoming && SaleCampaign.hasDiscount(tier);
 
     return GestureDetector(
       onTap: () => setState(() => _selected = tier),
@@ -595,6 +599,29 @@ class _PaywallScreenState extends State<PaywallScreen> {
                           ),
                         ),
                       ],
+                      if (saleUpcoming) ...[
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.ng.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(AppRadius.pill),
+                            border: Border.all(color: AppColors.ng, width: 1),
+                          ),
+                          child: Text(
+                            '${SaleCampaign.startLabel}〜'
+                            '${SaleCampaign.discountPercent[tier]}%OFF予告',
+                            style: const TextStyle(
+                              fontSize: 10,
+                              color: AppColors.ng,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -659,6 +686,30 @@ class _PaywallScreenState extends State<PaywallScreen> {
                 ],
               ),
             ),
+            if (saleUpcoming) ...[
+              const SizedBox(height: 2),
+              Row(
+                children: [
+                  const Icon(
+                    Icons.campaign,
+                    size: 14,
+                    color: AppColors.ng,
+                  ),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: Text(
+                      '${SaleCampaign.startLabel}より期間限定'
+                      '${SaleCampaign.discountPercent[tier]}%オフ!',
+                      style: const TextStyle(
+                        fontSize: AppFontSize.sm,
+                        color: AppColors.ng,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
             const SizedBox(height: 2),
             Text(
               info.subtitle,
