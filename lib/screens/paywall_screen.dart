@@ -698,6 +698,7 @@ class _PaywallScreenState extends State<PaywallScreen> {
                   const SizedBox(width: 4),
                   Expanded(
                     child: Text(
+                      '《${SaleCampaign.campaignName}!》'
                       '${SaleCampaign.startLabel}より期間限定'
                       '${SaleCampaign.discountPercent[tier]}%オフ!',
                       style: const TextStyle(

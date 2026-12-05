@@ -50,6 +50,9 @@ class SaleCampaign {
   /// 割引の継続条件を説明する文言(Appleの技術上限に基づく)。
   static const String durationNote = '加入から12か月間限定価格(以降は通常料金に戻ります)';
 
+  /// セール開始前の事前告知キャッチコピー。
+  static const String campaignName = '年末年始応援企画';
+
   /// 対象プランごとの割引率。
   static const Map<PlanTier, int> discountPercent = {
     PlanTier.premium: 35,
